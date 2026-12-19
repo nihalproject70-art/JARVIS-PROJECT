@@ -1,0 +1,113 @@
+/* MicButton.css */
+
+.mic-container {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100px;
+  height: 100px;
+}
+
+/* HUD decorative side lines */
+.mic-hud-line {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  height: 1px;
+  width: 80px;
+  background: linear-gradient(90deg, transparent, rgba(0,220,255,0.4));
+}
+.mic-hud-left  { right: 100%; margin-right: 8px; }
+.mic-hud-right { left: 100%;  margin-left: 8px; background: linear-gradient(90deg, rgba(0,220,255,0.4), transparent); }
+
+/* Extended HUD lines from the full container */
+.mic-container::before,
+.mic-container::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  height: 1px;
+  width: 180px;
+  background: linear-gradient(90deg, transparent, rgba(0,220,255,0.15));
+  pointer-events: none;
+}
+.mic-container::before { right: 100%; }
+.mic-container::after  { left: 100%; background: linear-gradient(90deg, rgba(0,220,255,0.15), transparent); }
+
+/* Outer glow ring */
+.mic-outer-ring {
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  border: 1px solid rgba(0,220,255,0.3);
+  animation: mic-breathe 3s ease-in-out infinite;
+  pointer-events: none;
+  transition: border-color 0.3s ease;
+}
+.mic-outer-ring.listening {
+  border-color: rgba(0,255,136,0.5);
+  animation: mic-listen 1s ease-in-out infinite;
+}
+
+/* Main button */
+.mic-btn {
+  position: relative;
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 35%, rgba(0,220,255,0.18), rgba(0,15,35,0.95));
+  border: 2px solid rgba(0,220,255,0.6);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: mic-breathe 3s ease-in-out infinite;
+  transition: all 0.3s ease;
+  box-shadow:
+    0 0 24px rgba(0,220,255,0.35),
+    0 0 60px rgba(0,220,255,0.12),
+    inset 0 0 20px rgba(0,220,255,0.08);
+  z-index: 1;
+}
+
+.mic-btn:hover:not(.mic-disabled) {
+  transform: scale(1.06);
+  box-shadow:
+    0 0 36px rgba(0,220,255,0.55),
+    0 0 80px rgba(0,220,255,0.2),
+    inset 0 0 24px rgba(0,220,255,0.12);
+  border-color: rgba(0,220,255,0.9);
+}
+
+.mic-btn.mic-listening {
+  background: radial-gradient(circle at 40% 35%, rgba(0,255,136,0.2), rgba(0,15,25,0.95));
+  border-color: rgba(0,255,136,0.7);
+  animation: mic-listen 1s ease-in-out infinite;
+  box-shadow:
+    0 0 32px rgba(0,255,136,0.5),
+    0 0 80px rgba(0,255,136,0.2),
+    inset 0 0 20px rgba(0,255,136,0.1);
+}
+
+.mic-btn.mic-disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  animation: none;
+}
+
+/* Icon */
+.mic-icon {
+  filter: drop-shadow(0 0 6px rgba(0,220,255,0.6));
+  transition: filter 0.3s ease;
+}
+
+.mic-btn.mic-listening .mic-icon {
+  filter: drop-shadow(0 0 8px rgba(0,255,136,0.8));
+}
+
+/* Pulsing dot when listening */
+.mic-dot-pulse {
+  animation: pulse-teal 0.6s ease-in-out infinite;
+}

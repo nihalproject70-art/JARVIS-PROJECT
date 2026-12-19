@@ -1,0 +1,72 @@
+/* AICore.css */
+
+.ai-core-wrapper {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: filter 0.5s ease;
+}
+
+.ai-core-svg {
+  overflow: visible;
+}
+
+/* ── State-based glow on the wrapper ── */
+.ai-core-idle      { filter: drop-shadow(0 0 16px rgba(0,220,255,0.3)); }
+.ai-core-listening { filter: drop-shadow(0 0 24px rgba(0,255,136,0.5)) drop-shadow(0 0 48px rgba(0,255,136,0.2)); }
+.ai-core-thinking  { filter: drop-shadow(0 0 24px rgba(0,255,208,0.5)) drop-shadow(0 0 48px rgba(0,255,208,0.2)); }
+.ai-core-speaking  { filter: drop-shadow(0 0 32px rgba(0,220,255,0.6)) drop-shadow(0 0 64px rgba(0,220,255,0.25)); }
+.ai-core-error     { filter: drop-shadow(0 0 24px rgba(255,92,92,0.6)) drop-shadow(0 0 48px rgba(255,92,92,0.25)); }
+
+/* ── Ring spin animations ── */
+.ring-spin-cw {
+  transform-origin: 140px 140px;
+  animation: spin-cw 12s linear infinite;
+}
+.ring-spin-ccw {
+  transform-origin: 140px 140px;
+  animation: spin-ccw 8s linear infinite;
+}
+.ring-medium { animation-duration: 6s !important; }
+.ring-slow   { animation-duration: 20s !important; }
+.ring-fast   { animation-duration: 2s !important; }
+
+/* ── Listening state ring ── */
+.ring-listen {
+  animation-duration: 3s !important;
+  stroke: #00ff88 !important;
+}
+
+/* ── Pulse animation ── */
+.ring-pulse {
+  animation: pulse-ring 1.2s ease-in-out infinite !important;
+}
+
+/* ── Sector arcs in thinking ── */
+.thinking-sector {
+  animation: pulse-glow 0.8s ease-in-out infinite;
+}
+
+/* ── Equalizer bars for LISTENING state ── */
+.eq-bar {
+  animation: speak-wave 0.5s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: bottom center;
+}
+
+/* ── Speaking pulse rings ── */
+.speak-ring {
+  animation: speak-expand 1.8s ease-out infinite;
+  transform-origin: 140px 140px;
+}
+
+@keyframes speak-expand {
+  0%   { opacity: 0.6; transform: scale(1); }
+  100% { opacity: 0;   transform: scale(1.6); }
+}
+
+/* ── Idle gentle pulse ── */
+.ai-core-idle .ai-core-svg {
+  animation: pulse-ring 4s ease-in-out infinite;
+}

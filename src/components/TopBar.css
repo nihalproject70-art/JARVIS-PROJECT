@@ -1,0 +1,120 @@
+/* TopBar.css */
+
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 16px;
+  border-bottom: 1px solid rgba(0,220,255,0.2);
+  background: rgba(2,10,24,0.8);
+  flex-shrink: 0;
+  position: relative;
+}
+
+/* Subtle bottom glow line */
+.topbar::after {
+  content: '';
+  position: absolute;
+  bottom: -1px;
+  left: 10%;
+  right: 10%;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(0,220,255,0.5), transparent);
+}
+
+/* Brand */
+.topbar-brand {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.brand-title {
+  font-family: 'Orbitron', monospace;
+  font-size: 18px;
+  font-weight: 700;
+  color: #00dcff;
+  letter-spacing: 4px;
+  text-shadow: 0 0 16px rgba(0,220,255,0.5), 0 0 32px rgba(0,220,255,0.2);
+  line-height: 1;
+}
+
+.brand-sub {
+  font-family: 'Rajdhani', sans-serif;
+  font-size: 10px;
+  letter-spacing: 2px;
+  color: rgba(0,220,255,0.45);
+  text-transform: uppercase;
+}
+
+/* Right controls */
+.topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+/* Online dot */
+.status-online {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.online-dot {
+  width: 7px;
+  height: 7px;
+  background: #00ff88;
+  border-radius: 50%;
+  box-shadow: 0 0 8px rgba(0,255,136,0.8), 0 0 16px rgba(0,255,136,0.4);
+  animation: pulse-teal 2s ease-in-out infinite;
+}
+
+.online-text {
+  font-family: 'Orbitron', monospace;
+  font-size: 10px;
+  letter-spacing: 1px;
+  color: #00ff88;
+}
+
+/* Divider */
+.topbar-divider {
+  width: 1px;
+  height: 20px;
+  background: rgba(0,220,255,0.2);
+}
+
+/* Buttons */
+.topbar-btn {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  background: transparent;
+  border: none;
+  color: rgba(0,220,255,0.65);
+  font-family: 'Orbitron', monospace;
+  font-size: 9px;
+  letter-spacing: 1px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  border-radius: 4px;
+}
+
+.topbar-btn:hover {
+  color: #00dcff;
+  background: rgba(0,220,255,0.08);
+  text-shadow: 0 0 10px rgba(0,220,255,0.5);
+}
+
+.topbar-btn-logout:hover {
+  color: #ff7070;
+  background: rgba(255,70,70,0.08);
+  text-shadow: none;
+}
+
+@media (max-width: 600px) {
+  .brand-title { font-size: 14px; letter-spacing: 2px; }
+  .topbar-btn span { display: none; } /* hide text, show icon only */
+  .topbar-right { gap: 6px; }
+}
