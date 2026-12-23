@@ -51,7 +51,7 @@ export default function ConversationPanel({ messages, onClear }) {
               style={{ animation: 'fade-in-up 0.3s ease' }}
             >
               <div className="conv-msg-label">
-                {msg.role === 'user' ? 'YOU' : 'J.A.R.V.I.S.'}
+                {msg.role === 'user' ? 'YOU' : 'JARVIS'}
               </div>
               <div className="conv-msg-bubble">
                 {msg.text}

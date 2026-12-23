@@ -41,12 +41,17 @@ import {
 } from './services/longTermMemoryService.js';
 import { executeChatTurn } from './services/chatPipeline.js';
 import { startDiscordBot } from './services/discordBot.js';
+import { DEFAULT_SHARED_CONVERSATION_ID } from './services/discordAuth.js';
+import { createDiscordVoiceManager } from './services/discordVoice.js';
+import { createEdgeTts, createGeminiStt } from './services/discordSpeechService.js';
 import {
   createCorsOriginValidator,
   validateChatRequestBody,
   withTimeout,
 } from './services/security.js';
 import { normalizeGeminiResponse } from './services/geminiResponse.js';
+import { ToolRegistry } from './services/toolRegistry.js';
+import { registerJarvisTools } from './services/jarvisTools.js';
 
 // ── Load .env from server/ directory ──────────────────────────────────────────
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -165,6 +170,8 @@ const modelFailover = new ModelFailover({
   modelManager,
   executeModel: executeGeminiModel,
 });
+
+const toolRegistry = registerJarvisTools(new ToolRegistry(), { modelFailover });
 
 /**
  * Helper for structured JSON extraction using the currently active Gemini model.
@@ -295,6 +302,25 @@ app.post('/api/conversations', writeLimiter, async (_req, res) => {
   }
 });
 
+// ── GET /api/conversations/shared – load canonical shared personal conversation
+app.get('/api/conversations/shared', async (req, res) => {
+  try {
+    const sharedId =
+      (typeof process.env.SHARED_CONVERSATION_ID === 'string' && process.env.SHARED_CONVERSATION_ID.trim()) ||
+      DEFAULT_SHARED_CONVERSATION_ID;
+    const messages = await getConversationMessages(sharedId, {
+      limit: req.query.limit,
+    });
+    return res.json({
+      conversationId: sharedId,
+      messages,
+    });
+  } catch (err) {
+    console.error('[JARVIS /api/conversations/shared] Failed to load shared conversation:', err.message);
+    return res.status(500).json({ error: 'Failed to load shared conversation.' });
+  }
+});
+
 // ── GET /api/conversations/latest – load most recent conversation ────────────
 app.get('/api/conversations/latest', async (req, res) => {
   try {
@@ -333,7 +359,7 @@ app.get('/api/conversations/:conversationId/messages', async (req, res) => {
 // ── Long-Term Memory CRUD endpoints ──────────────────────────────────────────
 app.get('/api/memories', async (req, res) => {
   try {
-    const memories = await listMemories({ limit: req.query.limit });
+    const memories = await listMemories({ limit: req.query.limit, userScope: 'owner' });
     return res.json({ memories });
   } catch (err) {
     console.error('[JARVIS /api/memories] Failed to list memories:', err.message);
@@ -392,12 +418,17 @@ app.post('/api/chat', chatLimiter, async (req, res) => {
       return res.status(validation.status).json({ error: validation.error });
     }
     const { message: trimmed, history, conversationId } = validation.value;
+    const sharedId =
+      (typeof process.env.SHARED_CONVERSATION_ID === 'string' && process.env.SHARED_CONVERSATION_ID.trim()) ||
+      DEFAULT_SHARED_CONVERSATION_ID;
 
     // ── 2-5. Execute shared chat pipeline (Context -> Failover -> Firestore -> LTM) ─
     const chatResult = await executeChatTurn({
       message: trimmed,
       history,
-      conversationId: typeof conversationId === 'string' ? conversationId : undefined,
+      conversationId: typeof conversationId === 'string' ? conversationId : sharedId,
+      origin: 'web',
+      userScope: 'owner',
       recentLimit: MAX_HISTORY,
       modelFailover,
       executeGeminiJson,
@@ -491,16 +522,51 @@ app.listen(PORT, () => {
     console.warn('[JARVIS Memory] Core identity sync skipped:', err?.message || err);
   });
 
+  const transcribeAudio = createGeminiStt({
+    getGeminiClient,
+    getActiveModelId: () => modelFailover.getActiveModel()?.modelId || 'gemini-2.5-flash',
+  });
+  const synthesizeSpeech = createEdgeTts({ env: process.env });
+
+  let discordStop = null;
   startDiscordBot({
-    handleChat: ({ message, conversationId }) =>
+    handleChat: ({ message, conversationId, origin = 'discord', userScope = 'owner', onReplyReady }) =>
       executeChatTurn({
         message,
         conversationId,
+        origin,
+        userScope,
         recentLimit: MAX_HISTORY,
         modelFailover,
         executeGeminiJson,
+        onReplyReady,
       }),
-  }).catch((err) => {
-    console.warn('[JARVIS Discord] Startup skipped:', err?.message || err);
-  });
+    createVoiceManager: ({ client, authConfig, handleChat, logger }) =>
+      createDiscordVoiceManager({
+        client,
+        authConfig,
+        handleChat,
+        transcribeAudio,
+        synthesizeSpeech,
+        logger,
+      }),
+  })
+    .then((res) => {
+      if (res?.started && typeof res.stop === 'function') {
+        discordStop = res.stop;
+      }
+    })
+    .catch((err) => {
+      console.warn('[JARVIS Discord] Startup skipped:', err?.message || err);
+    });
+
+  const shutdown = async (signal) => {
+    console.log(`[JARVIS] Received ${signal}, shutting down gracefully...`);
+    if (discordStop) {
+      await discordStop();
+    }
+    process.exit(0);
+  };
+  process.once('SIGINT', () => shutdown('SIGINT'));
+  process.once('SIGTERM', () => shutdown('SIGTERM'));
 });

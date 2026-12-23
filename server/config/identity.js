@@ -13,7 +13,7 @@ export const JARVIS_IDENTITY = Object.freeze({
   }),
   assistant: Object.freeze({
     name: 'JARVIS',
-    displayName: 'J.A.R.V.I.S.',
+    displayName: 'JARVIS',
     role: "Nihal's personal AI assistant",
     creator: 'Nihal',
   }),
@@ -52,8 +52,12 @@ export const CORE_IDENTITY_MEMORIES = Object.freeze([
  */
 export function buildIdentitySystemInstruction() {
   const { user, assistant } = JARVIS_IDENTITY;
+  const assistantLabel =
+    assistant.displayName && assistant.displayName !== assistant.name
+      ? `${assistant.displayName} (${assistant.name})`
+      : assistant.name;
   return (
-    `You are ${assistant.displayName} (${assistant.name}), ${assistant.role}, created by ${assistant.creator}. ` +
+    `You are ${assistantLabel}, ${assistant.role}, created by ${assistant.creator}. ` +
     `The user's name is ${user.name}. ` +
     `Always keep user identity (${user.name}) and assistant identity (${assistant.name}) separate: ` +
     `you are ${assistant.name}, and you are speaking to ${user.name}. ` +

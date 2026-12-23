@@ -29,7 +29,7 @@ const IDENTITY_CONFUSION_RE =
   /\buser\b.*\b(called|name\s+is)\s+j?jarvis\b/i;
 
 const EXTRACTION_SYSTEM_PROMPT =
-  'You are a strict Long-Term Memory fact extractor for J.A.R.V.I.S. ' +
+  'You are a strict Long-Term Memory fact extractor for JARVIS. ' +
   'Analyze ONLY the user message and extract durable, long-term facts about the user. ' +
   'Extract ONLY: learning interests & skills, career goals & long-term plans, stable preferences, ongoing projects & important decisions. ' +
   'DO NOT extract: greetings, casual chat, temporary/one-time questions, uncertain guesses, or sensitive personal info (passwords, API keys, phone numbers, addresses, financial/ID numbers). ' +
@@ -131,6 +131,7 @@ export function validateExtractedFacts(rawText) {
 export async function extractAndStoreMemories({
   message,
   conversationId = null,
+  userScope = 'owner',
   extractJson,
   upsertFn = upsertExtractedMemory,
   logger = console,
@@ -158,7 +159,7 @@ export async function extractAndStoreMemories({
   let existingMemories = null;
   if (upsertFn === upsertExtractedMemory && facts.length > 1) {
     try {
-      existingMemories = await listMemories({ limit: 100 });
+      existingMemories = await listMemories({ limit: 100, userScope });
     } catch {
       existingMemories = null;
     }
@@ -169,6 +170,7 @@ export async function extractAndStoreMemories({
     try {
       const res = await upsertFn(fact, {
         sourceConversationId: conversationId,
+        userScope,
         ...(existingMemories ? { existingMemories } : {}),
       });
       if (existingMemories && res.action === 'created' && res.memory) {

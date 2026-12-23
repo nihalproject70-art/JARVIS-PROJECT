@@ -33,14 +33,14 @@ const MAX_LIST_LIMIT = 100;
 const MAX_CONTENT_LENGTH = 300;
 const MEMORY_CACHE_TTL_MS = 30000;
 
-let memoryListCache = {
-  limit: 0,
-  expiresAt: 0,
-  data: null,
-};
+let memoryListCache = new Map();
 
 export function invalidateMemoryCache() {
-  memoryListCache = { limit: 0, expiresAt: 0, data: null };
+  memoryListCache.clear();
+}
+
+function normalizeUserScope(userScope) {
+  return typeof userScope === 'string' && userScope.trim() ? userScope.trim() : 'owner';
 }
 
 /**
@@ -51,6 +51,7 @@ export function normalizeMemoryInput({
   content,
   importance = 'medium',
   sourceConversationId = null,
+  userScope = 'owner',
 } = {}) {
   if (typeof content !== 'string' || !content.trim()) {
     const err = new Error('Memory content is required.');
@@ -64,12 +65,14 @@ export function normalizeMemoryInput({
     typeof sourceConversationId === 'string' && sourceConversationId.trim()
       ? sourceConversationId.trim()
       : null;
+  const cleanScope = normalizeUserScope(userScope);
 
   return {
     category: cleanCategory,
     content: cleanContent,
     importance: cleanImportance,
     sourceConversationId: cleanSource,
+    userScope: cleanScope,
   };
 }
 
@@ -81,6 +84,7 @@ function mapMemoryDoc(doc) {
     content: data.content || '',
     importance: data.importance || 'medium',
     sourceConversationId: data.sourceConversationId || null,
+    userScope: normalizeUserScope(data.userScope),
     createdAt: data.createdAt?.toDate ? data.createdAt.toDate().toISOString() : null,
     updatedAt: data.updatedAt?.toDate ? data.updatedAt.toDate().toISOString() : null,
   };
@@ -111,34 +115,58 @@ export async function createMemory(input) {
 /**
  * List stored long-term memories ordered by most recently updated.
  */
-export async function listMemories({ limit = DEFAULT_LIST_LIMIT, bypassCache = false } = {}) {
+export async function listMemories({
+  limit = DEFAULT_LIST_LIMIT,
+  bypassCache = false,
+  userScope = 'owner',
+} = {}) {
   const parsed = Number.parseInt(limit, 10);
   const safeLimit = Number.isFinite(parsed)
     ? Math.min(Math.max(parsed, 1), MAX_LIST_LIMIT)
     : DEFAULT_LIST_LIMIT;
+  const cleanScope = normalizeUserScope(userScope);
 
   const now = Date.now();
+  const cached = memoryListCache.get(cleanScope);
   if (
     !bypassCache &&
-    memoryListCache.data &&
-    memoryListCache.limit >= safeLimit &&
-    now < memoryListCache.expiresAt
+    cached &&
+    cached.limit >= safeLimit &&
+    now < cached.expiresAt
   ) {
-    return memoryListCache.data.slice(0, safeLimit);
+    return cached.data.slice(0, safeLimit);
   }
 
-  const snap = await db
-    .collection(MEMORY_COLLECTION)
-    .orderBy('updatedAt', 'desc')
-    .limit(safeLimit)
-    .get();
+  let mapped;
+  if (cleanScope === 'owner') {
+    const snap = await db
+      .collection(MEMORY_COLLECTION)
+      .orderBy('updatedAt', 'desc')
+      .limit(safeLimit)
+      .get();
+    mapped = snap.docs
+      .map(mapMemoryDoc)
+      .filter((mem) => mem.userScope === 'owner');
+  } else {
+    const snap = await db
+      .collection(MEMORY_COLLECTION)
+      .where('userScope', '==', cleanScope)
+      .limit(safeLimit)
+      .get();
+    mapped = snap.docs
+      .map(mapMemoryDoc)
+      .sort((a, b) => {
+        const msA = a.updatedAt ? Date.parse(a.updatedAt) : 0;
+        const msB = b.updatedAt ? Date.parse(b.updatedAt) : 0;
+        return msB - msA;
+      });
+  }
 
-  const mapped = snap.docs.map(mapMemoryDoc);
-  memoryListCache = {
+  memoryListCache.set(cleanScope, {
     limit: safeLimit,
     expiresAt: now + MEMORY_CACHE_TTL_MS,
     data: mapped,
-  };
+  });
   return mapped;
 }
 
@@ -248,22 +276,25 @@ export async function upsertExtractedMemory(
   fact,
   {
     sourceConversationId = null,
+    userScope = 'owner',
     existingMemories = null,
     createFn = createMemory,
     updateFn = updateMemory,
     listFn = listMemories,
   } = {}
 ) {
+  const cleanScope = normalizeUserScope(userScope);
   const normalized = normalizeMemoryInput({
     category: fact.category,
     content: fact.content,
     importance: fact.importance,
     sourceConversationId,
+    userScope: cleanScope,
   });
 
   const existing = Array.isArray(existingMemories)
     ? existingMemories
-    : await listFn({ limit: MAX_LIST_LIMIT });
+    : await listFn({ limit: MAX_LIST_LIMIT, userScope: cleanScope });
 
   const lowerNew = normalized.content.toLowerCase();
 

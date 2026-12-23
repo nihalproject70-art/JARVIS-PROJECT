@@ -140,32 +140,63 @@ export function scoreMessageRelevance(content, keywords, normalizedQuery = '') {
  * }} options
  * @returns {Promise<Array<{ conversationId: string, messageId: string, role: string, content: string, timestampMs: number }>>}
  */
+function normalizeUserScope(userScope) {
+  return typeof userScope === 'string' && userScope.trim() ? userScope.trim() : 'owner';
+}
+
+function resolveConversationScope(convId, convData) {
+  if (typeof convData?.userScope === 'string' && convData.userScope.trim()) {
+    return convData.userScope.trim();
+  }
+  if (typeof convId === 'string' && convId.startsWith('discord-user-')) {
+    return `discord:${convId.slice('discord-user-'.length)}`;
+  }
+  return 'owner';
+}
+
 async function fetchOlderConversationMessagesFromFirestore({
   excludeConversationId,
+  excludeMessageIds,
+  userScope = 'owner',
   maxConversations,
   maxMessagesPerConversation,
 }) {
   const activeId = isValidConversationId(excludeConversationId)
     ? excludeConversationId.trim()
     : null;
+  const cleanScope = normalizeUserScope(userScope);
+  const excludedMsgSet = excludeMessageIds
+    ? new Set(Array.from(excludeMessageIds))
+    : null;
 
-  const cacheKey = `${maxConversations}::${maxMessagesPerConversation}`;
+  const cacheKey = `${cleanScope}::${maxConversations}::${maxMessagesPerConversation}`;
   const now = Date.now();
   let allEntries;
 
   if (ragCandidateCache.data && ragCandidateCache.key === cacheKey && now < ragCandidateCache.expiresAt) {
     allEntries = ragCandidateCache.data;
   } else {
-    const convSnap = await db
-      .collection(CONVERSATIONS_COLLECTION)
-      .orderBy('updatedAt', 'desc')
-      .limit(maxConversations)
-      .get();
+    const convSnap = cleanScope === 'owner'
+      ? await db
+          .collection(CONVERSATIONS_COLLECTION)
+          .orderBy('updatedAt', 'desc')
+          .limit(maxConversations)
+          .get()
+      : await db
+          .collection(CONVERSATIONS_COLLECTION)
+          .where('userScope', '==', cleanScope)
+          .limit(maxConversations)
+          .get();
 
     if (convSnap.empty) return [];
 
+    const scopedDocs = convSnap.docs.filter(
+      (convDoc) => resolveConversationScope(convDoc.id, convDoc.data()) === cleanScope
+    );
+    if (scopedDocs.length === 0) return [];
+
     const perConvSnapshots = await Promise.all(
-      convSnap.docs.map(async (convDoc) => {
+      scopedDocs.map(async (convDoc) => {
         const msgSnap = await convDoc.ref
           .collection(MESSAGES_SUBCOLLECTION)
           .orderBy('timestamp', 'desc')
@@ -179,6 +210,7 @@ async function fetchOlderConversationMessagesFromFirestore({
             : 0;
           return {
             conversationId: convDoc.id,
+            userScope: cleanScope,
             messageId: msgDoc.id,
             role: data.role,
             content: data.content,
@@ -196,9 +228,13 @@ async function fetchOlderConversationMessagesFromFirestore({
     };
   }
 
-  return activeId
-    ? allEntries.filter((entry) => entry.conversationId !== activeId)
-    : allEntries;
+  return allEntries.filter((entry) => {
+    if (entry.userScope && entry.userScope !== cleanScope) return false;
+    if (excludedMsgSet) {
+      return !excludedMsgSet.has(entry.messageId);
+    }
+    return activeId ? entry.conversationId !== activeId : true;
+  });
 }
 
 /**
@@ -219,6 +255,8 @@ export async function retrieveRelevantHistory(
   query,
   {
     excludeConversationId = null,
+    excludeMessageIds = null,
+    userScope = 'owner',
     limit,
     maxConversations = DEFAULT_MAX_CONVERSATIONS,
     maxMessagesPerConversation = DEFAULT_MESSAGES_PER_CONVERSATION,
@@ -240,11 +278,17 @@ export async function retrieveRelevantHistory(
   const safeLimit = clampLimit(limit, defaultLimit, MAX_RAG_LIMIT);
   const safeMaxConvs = clampLimit(maxConversations, DEFAULT_MAX_CONVERSATIONS, 50);
   const safeMaxMsgs = clampLimit(maxMessagesPerConversation, DEFAULT_MESSAGES_PER_CONVERSATION, 100);
+  const cleanScope = normalizeUserScope(userScope);
+  const excludedMsgSet = excludeMessageIds
+    ? new Set(Array.from(excludeMessageIds))
+    : null;
 
   let candidates;
   try {
     candidates = await fetchCandidateMessages({
       excludeConversationId,
+      excludeMessageIds: excludedMsgSet,
+      userScope: cleanScope,
       maxConversations: safeMaxConvs,
       maxMessagesPerConversation: safeMaxMsgs,
     });
@@ -267,7 +311,10 @@ export async function retrieveRelevantHistory(
   const scored = [];
   for (const item of candidates) {
     if (!item || (item.role !== 'user' && item.role !== 'assistant')) continue;
-    if (activeId && item.conversationId === activeId) continue;
+    const itemScope = resolveConversationScope(item.conversationId, item);
+    if (itemScope !== cleanScope) continue;
+    if (excludedMsgSet && excludedMsgSet.has(item.messageId)) continue;
+    if (!excludedMsgSet && activeId && item.conversationId === activeId) continue;
     if (typeof item.content !== 'string' || !item.content.trim()) continue;
 
     const score = scoreMessageRelevance(item.content, keywords, normalizedQuery);

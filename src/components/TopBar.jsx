@@ -5,7 +5,7 @@ export default function TopBar({ user, onSettings, onLogout }) {
     <header className="topbar">
       {/* Left – Branding */}
       <div className="topbar-brand">
-        <span className="brand-title">J.A.R.V.I.S.</span>
+        <span className="brand-title">JARVIS</span>
         <span className="brand-sub">Your Personal AI Assistant</span>
       </div>
 

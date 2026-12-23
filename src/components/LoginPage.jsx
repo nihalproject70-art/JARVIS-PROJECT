@@ -55,11 +55,11 @@ export default function LoginPage() {
               <circle cx="40" cy="40" r="16" fill="rgba(0,220,255,0.06)" stroke="rgba(0,220,255,0.3)" strokeWidth="1"/>
               <text x="40" y="44" textAnchor="middle" fill="#00dcff"
                 style={{fontFamily:'Orbitron,monospace', fontSize:'7px', letterSpacing:'1px', fontWeight:'700'}}>
-                J.A.R.V.I.S
+                JARVIS
               </text>
             </svg>
           </div>
-          <h1 className="login-title">J.A.R.V.I.S.</h1>
+          <h1 className="login-title">JARVIS</h1>
           <p className="login-subtitle">Just A Rather Very Intelligent System</p>
           <div className="login-divider" />
         </div>

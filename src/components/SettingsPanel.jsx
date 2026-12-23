@@ -126,7 +126,7 @@ export default function SettingsPanel({ user, onClose, onLogout }) {
           <p className="set-section-label">SYSTEM</p>
           <div className="set-info-row">
             <span className="set-info-key">Version</span>
-            <span className="set-info-val">J.A.R.V.I.S. v4.0 — Stage 4</span>
+            <span className="set-info-val">JARVIS v4.0 — Stage 4</span>
           </div>
           <div className="set-info-row">
             <span className="set-info-key">AI Core</span>

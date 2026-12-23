@@ -32,6 +32,7 @@ export async function retrieveRelevantMemories(
   query,
   {
     limit = DEFAULT_MEMORY_LIMIT,
+    userScope = 'owner',
     fetchMemories = listMemories,
     logger = console,
   } = {}
@@ -52,7 +53,7 @@ export async function retrieveRelevantMemories(
 
   let memories;
   try {
-    memories = await fetchMemories({ limit: 100 });
+    memories = await fetchMemories({ limit: 100, userScope });
   } catch (err) {
     logger.warn?.(
       `[JARVIS Memory] Failed to retrieve memories: ${err?.message || 'Unknown error'}`

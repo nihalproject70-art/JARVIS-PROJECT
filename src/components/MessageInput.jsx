@@ -43,7 +43,7 @@ export default function MessageInput({ value, onChange, onSend, onClear, state, 
           className="msg-send-btn"
           onClick={onSend}
           disabled={!value.trim() || disabled}
-          title={disabled ? 'Waiting for J.A.R.V.I.S. response...' : 'Send message'}
+          title={disabled ? 'Waiting for JARVIS response...' : 'Send message'}
         >
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
             width="16" height="16">

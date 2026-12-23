@@ -18,7 +18,7 @@ export default function AICore({ state }) {
         width={SIZE}
         height={SIZE}
         className="ai-core-svg"
-        aria-label="J.A.R.V.I.S. AI Core"
+        aria-label="JARVIS AI Core"
       >
         <defs>
           {/* Cyan radial glow */}
@@ -243,7 +243,7 @@ export default function AICore({ state }) {
           letterSpacing="2"
           filter="url(#glowFilter)"
         >
-          J.A.R.V.I.S.
+          JARVIS
         </text>
         <text
           x={C}

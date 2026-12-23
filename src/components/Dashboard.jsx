@@ -4,7 +4,6 @@ import { auth } from '../firebase';
 import {
   sendChatMessage,
   fetchConversationMessages,
-  createNewConversation,
 } from '../services/chatService';
 import { useVoiceAgent } from '../hooks/useVoiceAgent';
 import TopBar from './TopBar';
@@ -26,36 +25,24 @@ export const STATES = {
 };
 
 const CONVERSATION_ID_STORAGE_KEY = 'jarvis_conversation_id';
-let pendingSessionInitPromise = null;
+const SHARED_CONVERSATION_ID = 'personal-jarvis';
 
 function readStoredConversationId() {
   try {
-    return sessionStorage.getItem(CONVERSATION_ID_STORAGE_KEY) || null;
+    return localStorage.getItem(CONVERSATION_ID_STORAGE_KEY) || SHARED_CONVERSATION_ID;
   } catch {
-    return null;
+    return SHARED_CONVERSATION_ID;
   }
 }
 
 function getOrCreateSessionConversationId() {
   const existing = readStoredConversationId();
-  if (existing) {
-    return Promise.resolve(existing);
+  try {
+    localStorage.setItem(CONVERSATION_ID_STORAGE_KEY, existing);
+  } catch {
+    // Ignore storage quota/privacy errors
   }
-  if (!pendingSessionInitPromise) {
-    pendingSessionInitPromise = createNewConversation()
-      .then(({ conversationId }) => {
-        try {
-          sessionStorage.setItem(CONVERSATION_ID_STORAGE_KEY, conversationId);
-        } catch {
-          // Ignore storage quota/privacy errors
-        }
-        return conversationId;
-      })
-      .finally(() => {
-        pendingSessionInitPromise = null;
-      });
-  }
-  return pendingSessionInitPromise;
+  return Promise.resolve(existing);
 }
 
 // ── Main Dashboard ────────────────────────────────────────────────────────────
@@ -83,7 +70,7 @@ export default function Dashboard({ user }) {
     if (!nextId || nextId === conversationIdRef.current) return;
     conversationIdRef.current = nextId;
     try {
-      sessionStorage.setItem(CONVERSATION_ID_STORAGE_KEY, nextId);
+      localStorage.setItem(CONVERSATION_ID_STORAGE_KEY, nextId);
     } catch {
       // Ignore storage quota/privacy errors
     }
@@ -132,6 +119,30 @@ export default function Dashboard({ user }) {
     };
 
     initOrRestoreSession();
+
+    const syncSharedMessages = () => {
+      if (document.visibilityState === 'hidden') return;
+      const activeId = conversationIdRef.current || SHARED_CONVERSATION_ID;
+      fetchConversationMessages(activeId, { limit: 50 })
+        .then((res) => {
+          if (Array.isArray(res?.messages) && res.messages.length > 0) {
+            setMessages(
+              res.messages.map((m) => ({
+                id: m.id,
+                role: m.role === 'assistant' ? 'jarvis' : 'user',
+                text: m.content,
+                ts: m.timestamp ? new Date(m.timestamp) : new Date(),
+                ...(m.modelId ? { modelId: m.modelId } : {}),
+              }))
+            );
+          }
+        })
+        .catch(() => {});
+    };
+
+    window.addEventListener('focus', syncSharedMessages);
+    document.addEventListener('visibilitychange', syncSharedMessages);
+
     fetch('/api/models', { signal: controller.signal })
       .then(r => (r.ok ? r.json() : null))
       .then(data => {
@@ -142,7 +153,11 @@ export default function Dashboard({ user }) {
       .catch(() => {
         // Non-fatal: active model will also update on chat responses
       });
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+      window.removeEventListener('focus', syncSharedMessages);
+      document.removeEventListener('visibilitychange', syncSharedMessages);
+    };
   }, [persistConversationId]);
 
   useEffect(() => {

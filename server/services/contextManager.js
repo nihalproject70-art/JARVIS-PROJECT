@@ -149,6 +149,7 @@ export async function getRecentContext(
     limit,
     currentUserMessage = '',
     fetchMessages = getConversationMessages,
+    onLoadedMessageIds,
     logger = console,
   } = {}
 ) {
@@ -183,6 +184,10 @@ export async function getRecentContext(
     .slice(-safeLimit);
 
   const deduped = deduplicateTrailingUserMessage(validMessages, currentUserMessage);
+
+  if (typeof onLoadedMessageIds === 'function') {
+    onLoadedMessageIds(deduped.map((m) => m.id).filter(Boolean));
+  }
 
   return deduped.map((m) => ({
     role: m.role === 'assistant' ? 'model' : 'user',
@@ -312,6 +317,7 @@ export async function orchestrateContext({
   conversationId,
   currentMessage,
   clientHistory = [],
+  userScope = 'owner',
   recentLimit,
   ragLimit,
   memoryLimit,
@@ -321,17 +327,26 @@ export async function orchestrateContext({
   retrieveMemories = retrieveRelevantMemories,
   logger = console,
 } = {}) {
+  const orchestrateStartMs = Date.now();
   const stepsExecuted = [];
   const intent = classifyQueryIntent(currentMessage);
+  let recentMessageIds = [];
+  let recentMs = 0;
+  let ragMs = 0;
+  let memoryMs = 0;
 
   // ── Step 1: Recent Context (Active Conversation) ──────────────────────────
   let recentTurns = [];
   if (!intent.isTrivialGreeting && !intent.isGeneralKnowledge) {
+    const recentStartMs = Date.now();
     stepsExecuted.push('recent_context');
     recentTurns = await getRecentContext(conversationId, {
       limit: recentLimit,
       currentUserMessage: currentMessage,
       fetchMessages,
+      onLoadedMessageIds: (ids) => {
+        recentMessageIds = ids;
+      },
       logger,
     });
 
@@ -350,42 +365,80 @@ export async function orchestrateContext({
         parts: [{ text: m.content }],
       }));
     }
+    recentMs = Date.now() - recentStartMs;
   }
 
   const recentSufficient = isRecentContextSufficient(currentMessage, recentTurns, intent);
 
-  // ── Step 2: RAG Retrieval (Older Conversations, only if needed) ───────────
+  // ── Step 2 & 3: RAG Retrieval + Long-Term Memory ─────────────────────────
   let ragResults = [];
-  if (!recentSufficient && !intent.isTrivialGreeting && !intent.isGeneralKnowledge) {
+  let memoryResults = [];
+  const shouldRunRetrieval = !recentSufficient && !intent.isTrivialGreeting && !intent.isGeneralKnowledge;
+  const unconditionalMemory = shouldRunRetrieval && (intent.isPersonalOrMemory || intent.isComplex);
+
+  if (unconditionalMemory) {
+    // Both RAG and Long-Term Memory are required: run them in parallel
+    stepsExecuted.push('rag', 'long_term_memory');
+    const ragPromise = (async () => {
+      const t0 = Date.now();
+      const res = await retrieveRag(currentMessage, {
+        excludeConversationId: conversationId,
+        ...(recentMessageIds.length > 0 ? { excludeMessageIds: recentMessageIds } : {}),
+        userScope,
+        limit: ragLimit,
+        logger,
+      }).catch((err) => {
+        logger.warn?.(`[JARVIS Context] RAG retrieval error: ${err?.message || 'Unknown error'}`);
+        return [];
+      });
+      ragMs = Date.now() - t0;
+      return res;
+    })();
+
+    const memPromise = (async () => {
+      const t0 = Date.now();
+      const res = await retrieveMemories(currentMessage, {
+        limit: memoryLimit,
+        userScope,
+        logger,
+      }).catch((err) => {
+        logger.warn?.(`[JARVIS Context] Long-term memory retrieval error: ${err?.message || 'Unknown error'}`);
+        return [];
+      });
+      memoryMs = Date.now() - t0;
+      return res;
+    })();
+
+    [ragResults, memoryResults] = await Promise.all([ragPromise, memPromise]);
+  } else if (shouldRunRetrieval) {
     stepsExecuted.push('rag');
+    const ragStartMs = Date.now();
     ragResults = await retrieveRag(currentMessage, {
       excludeConversationId: conversationId,
+      ...(recentMessageIds.length > 0 ? { excludeMessageIds: recentMessageIds } : {}),
+      userScope,
       limit: ragLimit,
       logger,
     }).catch((err) => {
       logger.warn?.(`[JARVIS Context] RAG retrieval error: ${err?.message || 'Unknown error'}`);
       return [];
     });
-  }
+    ragMs = Date.now() - ragStartMs;
 
-  // ── Step 3: Long-Term Memory (Stored Facts, only if needed) ───────────────
-  let memoryResults = [];
-  const strongRagMatch = ragResults.some((r) => (r.score || 0) >= 3);
-  const needsMemory =
-    !recentSufficient &&
-    !intent.isTrivialGreeting &&
-    !intent.isGeneralKnowledge &&
-    (intent.isPersonalOrMemory || intent.isComplex || !strongRagMatch);
-
-  if (needsMemory) {
-    stepsExecuted.push('long_term_memory');
-    memoryResults = await retrieveMemories(currentMessage, {
-      limit: memoryLimit,
-      logger,
-    }).catch((err) => {
-      logger.warn?.(`[JARVIS Context] Long-term memory retrieval error: ${err?.message || 'Unknown error'}`);
-      return [];
-    });
+    const strongRagMatch = ragResults.some((r) => (r.score || 0) >= 3);
+    if (!strongRagMatch) {
+      stepsExecuted.push('long_term_memory');
+      const memStartMs = Date.now();
+      memoryResults = await retrieveMemories(currentMessage, {
+        limit: memoryLimit,
+        userScope,
+        logger,
+      }).catch((err) => {
+        logger.warn?.(`[JARVIS Context] Long-term memory retrieval error: ${err?.message || 'Unknown error'}`);
+        return [];
+      });
+      memoryMs = Date.now() - memStartMs;
+    }
   }
 
   // ── Context Builder: Deduplicate + Label Sources + Enforce Token Budget ───
@@ -411,6 +464,12 @@ export async function orchestrateContext({
       ragCount: cleanRag.length,
       memoryCount: cleanMemories.length,
       estimatedChars,
+      timings: {
+        recentMs,
+        ragMs,
+        memoryMs,
+        totalMs: Date.now() - orchestrateStartMs,
+      },
     },
   };
 }

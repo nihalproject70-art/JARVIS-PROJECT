@@ -97,11 +97,15 @@ export async function saveConversationTurn({
   userMessage,
   assistantReply,
   modelId,
+  origin = 'web',
+  userScope = 'owner',
   userTimestamp,
   assistantTimestamp,
 }) {
   const hasExistingId = isValidConversationId(conversationId);
   const convId = hasExistingId ? conversationId.trim() : generateConversationId();
+  const cleanOrigin = typeof origin === 'string' && origin.trim() ? origin.trim() : 'web';
+  const cleanScope = typeof userScope === 'string' && userScope.trim() ? userScope.trim() : 'owner';
 
   const userTs = userTimestamp instanceof Timestamp ? userTimestamp : Timestamp.now();
   let assistantTs = assistantTimestamp instanceof Timestamp ? assistantTimestamp : Timestamp.now();
@@ -120,12 +124,14 @@ export async function saveConversationTurn({
     role: 'user',
     content: userMessage,
     timestamp: userTs,
+    origin: cleanOrigin,
   };
 
   const assistantPayload = {
     role: 'assistant',
     content: assistantReply,
     timestamp: assistantTs,
+    origin: cleanOrigin,
     ...(modelId ? { modelId } : {}),
   };
 
@@ -134,6 +140,7 @@ export async function saveConversationTurn({
     if (createDoc) {
       batch.set(convRef, {
         title: buildConversationTitle(userMessage),
+        userScope: cleanScope,
         createdAt: userTs,
         updatedAt: assistantTs,
       });
@@ -203,6 +210,7 @@ export async function getConversationMessages(conversationId, { limit = DEFAULT_
       id: doc.id,
       role: data.role,
       content: data.content,
+      origin: data.origin || 'web',
       timestamp: data.timestamp?.toDate ? data.timestamp.toDate().toISOString() : null,
       ...(data.modelId ? { modelId: data.modelId } : {}),
     };
