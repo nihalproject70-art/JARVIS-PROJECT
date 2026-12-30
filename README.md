@@ -1,16 +1,36 @@
-# React + Vite
+🤖 Jarvis – AI Personal Assistant
+Jarvis is an AI-powered personal assistant built to automate daily tasks, interact with web applications, and provide intelligent assistance through chat and voice interactions.
+✨ Features
+- 🤖 AI Chatbot – Chat with Jarvis using AI-powered conversations.
+- 🎙️ Voice Assistant – Interact with Jarvis through voice commands.
+- ⚙️ Task Automation – Automate tasks and simplify daily activities.
+- 🌐 Web Application Access – Interact with web applications.
+- 💬 Discord Bot Integration – Connect and interact with Jarvis through Discord.
+- 🧠 RAG (Retrieval-Augmented Generation) – Retrieve relevant information from stored knowledge to improve responses.
+- 💾 Long-Term Memory – Maintain contextual information across conversations.
+- 📚 Content Management – Manage and organize content for the assistant.
+- 🔐 User Authentication – Secure user login and authentication.
+- 👤 Individual User Data – Store each user's information and conversation data separately in dedicated Firestore collections.
+🛠️ Tech Stack
+Frontend
+- React.js
+- JavaScript
+- HTML5
+- CSS3
+Backend
+- Node.js
+- Express.js
+Database & Authentication
+- Firebase Cloud Firestore
+- Firebase Authentication
+AI Capabilities
+- Retrieval-Augmented Generation (RAG)
+- Long-Term Memory
+- AI Chatbot Integration
+- Agentic Task Automation
+📂 User Data Management
+Jarvis uses Firebase Authentication to manage user accounts. Each user's data is maintained separately in Firestore, helping keep personal information and conversation history organized by user.
+👨‍💻 Developer
+Niyal Ahmed N
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
-
-Currently, two official plugins are available:
-
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
-
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
+GitHub: [@nihalproject70-art](https://github.com/nihalproject70-art)
